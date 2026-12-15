@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm crew planner live</title>
+<meta name="claude:search" content="A live planning tool that pulls the current 7-day weather forecast and replays past storms, and an interactive planning tool that links Ontario storm weather to electricity grid outages and the line-crew labour needed to restore power. It scores a day's weather for major-outage risk, shows 32 years of storm and instability trends, and simulates a year of restoration work in person-hours, crews and cost. Deep teal and white with hi-vis orange accents, charts and sliders; similar to a utility storm-readiness dashboard or a catastrophe model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a20);--ink:light-dark(#10222b,#e8f0f2);--mute:light-dark(#4c616b,#9db1ba);--line:light-dark(#d5e0e4,#22414c);--deep:#0f3340;--deep2:#0a2731;--onDeep:#eef6f8;--muteDeep:#a9c6cf;--ice:#9fe3f2;--acc:#ff6a2b;--accInk:light-dark(#c2410c,#ff8a55);--wind:#7fb8f5;--icec:#3fd7b5;--snow:#e3ecef;--panel:light-dark(#f3f8f9,#10262e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(34px,5.2vw,52px)}h2{font-size:clamp(30px,4vw,42px)}h3{font-size:22px}
+p{margin:0 0 1em;max-width:70ch}a{color:inherit}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.deep{background:var(--deep);color:var(--onDeep)}.deep .m{color:var(--muteDeep)}
+.m{color:var(--mute)}.sm{font-size:14px}
+.scroll{overflow-x:auto}
+svg text{font-family:Inter,system-ui,sans-serif}
+.tip{position:fixed;pointer-events:none;background:#08202a;color:#eef6f8;padding:8px 10px;border-radius:6px;font-size:13px;line-height:1.4;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.3);opacity:0;z-index:9}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero h1{max-width:20ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;border-top:1px solid #2c5867;margin-top:22px}
+.figs div{padding:14px 16px 4px 0;border-bottom:1px solid #2c5867}
+.figs b{display:block;font:700 clamp(30px,3.6vw,44px)/1 "Barlow Condensed",sans-serif;color:#fff}
+.figs span{font-size:14px;color:var(--muteDeep)}
+.disc{font-size:13px;color:var(--muteDeep);margin-top:14px}
+#bub{width:100%;height:260px;display:block;margin-top:18px}
+.key{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;color:var(--muteDeep)}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+</style>
+<header class="band deep hero">
+<div class="wrap">
+<h1>Plan storm crews for the bad year, not the average one</h1>
+<p class="m">Hydro One reported 37 major outage events from January 2017 to June 2026. A handful of them, like the 2018 windstorm, the 2022 derecho and the 2025 ice storm, drove most of the outage hours and most of the emergency labour. This tool links the weather to those events and to the crews needed to restore power.</p>
+<svg id="bub" role="img" aria-label="Timeline of Hydro One major events 2017 to 2026, sized by customers interrupted"></svg>
+<div class="key"><span><i style="background:var(--wind)"></i>Wind or thunderstorm</span><span><i style="background:var(--icec)"></i>Freezing rain or ice</span><span><i style="background:var(--snow)"></i>Snow or cause not stated</span><span>Bubble size = customers interrupted</span></div>
+<div class="figs">
+<div><b>3.9 a year</b><span>major events, 2017 to mid-2026</span></div>
+<div><b>222,000</b><span>customers interrupted in a typical (median) event</span></div>
+<div><b>1.13 million</b><span>customers hit by the March 2025 ice storm, 4,800+ staff mobilized</span></div>
+<div><b>24 of 37</b><span>event reports that name partner utilities or contractors helping</span></div>
+</div>
+<p class="disc">Independent concept demo by Ryan, built only from public data (Ontario Energy Board filings, ERA5 weather reanalysis, Hydro One public reports). Not affiliated with or endorsed by Hydro One. Labour figures are modelled estimates.</p>
+</div>
+</header>
+
+<style>
+.live{border-bottom:1px solid var(--line)}
+.lhead{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.modes{display:flex;flex-wrap:wrap;gap:8px}
+.status{font-size:14px;color:var(--mute)}
+.status b{color:var(--ink)}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+@media(max-width:980px){.days{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:560px){.days{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.day{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);text-align:left;cursor:pointer;min-height:44px;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;width:100%}
+.day[aria-pressed=true]{background:var(--panel);color:var(--ink);border-color:var(--ink);outline:2px solid var(--ink);outline-offset:-1px}
+.day .dn{font-weight:600}.day .dd{font-size:13px;color:var(--mute)}
+.day .pill{display:inline-block;white-space:nowrap;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;margin:8px 0 4px}
+.day .pp{font:700 34px/1 "Barlow Condensed",sans-serif;margin:2px 0 6px}
+.day ul{list-style:none;padding:0;margin:0;font-size:13px;color:var(--mute)}
+.day .ev{display:block;font-size:12px;font-weight:700;color:var(--accInk);margin-top:6px}
+.lsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;margin:18px 0 6px;border-top:1px solid var(--line)}
+.lsum div{padding:12px 12px 8px 0;border-bottom:1px solid var(--line)}
+.lsum b{display:block;font:700 30px/1.1 "Barlow Condensed",sans-serif}
+.lsum span{font-size:14px;color:var(--mute)}
+.regions{margin-top:16px}
+.regions table td,.regions table th{white-space:nowrap}
+.guide{margin:26px 0 6px;padding:clamp(18px,3vw,28px);background:var(--panel);border-radius:14px}
+.guide h3{margin:0 0 6px;font-size:26px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 18px}
+@media(max-width:760px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.tiers div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}
+.tiers .pill{display:inline-block;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
+.tiers b.r{display:block;font:700 28px/1.1 "Barlow Condensed",sans-serif;margin:8px 0 4px}
+.tiers p{font-size:15px;margin:0 0 6px}
+.tiers .do{font-weight:600}
+.gcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 32px}
+.gcols h4{margin:0 0 6px;font-size:16px}
+.gcols ul{margin:0 0 12px;padding-left:18px;font-size:15px}.gcols li{margin-bottom:5px}
+.oneliner{font:600 clamp(20px,2.4vw,26px)/1.25 "Barlow Condensed",sans-serif;margin:8px 0 0;max-width:none}
+.day .x{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px}
+.err{background:#fde8e2;color:#5c1a08;padding:12px 14px;border-radius:8px;margin:10px 0}
+</style>
+<section class="band live" id="live">
+<div class="wrap">
+<div class="lhead">
+<h2 style="margin:0">This week, scored live</h2>
+<div class="modes" id="modes"></div>
+</div>
+<p class="status" id="lstatus">Loading the latest forecast for six regions…</p>
+<div id="lerr"></div>
+<div class="days" id="days"></div>
+<div class="lsum" id="lsum"></div>
+<div class="guide" id="guide">
+<h3>How to read the percentage</h3>
+<p>It is the chance that a <b>major outage event</b> starts that day: one that knocks out power to roughly 1 in 10 Hydro One customers or more at once. Everyday local outages are not counted. Read it like a rain forecast: 70% means that on past days with weather like this, a major event started about 7 times out of 10.</p>
+<div class="tiers">
+<div><span class="pill" style="background:#3fae6a;color:#04220f">Normal</span><b class="r">Under 1.25%</b><p>About 9 days in 10. The daily average is about 1%, and most calm days are well below that.</p><p class="do">Normal staffing and on-call cover.</p></div>
+<div><span class="pill" style="background:#f2b000;color:#2a1d00">Storm day</span><b class="r">1.25% to 10%</b><p>The riskiest tenth of days, about 37 a year. Up to roughly 10 times the daily average.</p><p class="do">Pre-stage line and forestry crews, extend on-call, confirm materials.</p></div>
+<div><span class="pill" style="background:#e0482f;color:#fff">Major-event watch</span><b class="r">10% and higher</b><p>Weather like this has started a major event at least 1 time in 10.</p><p class="do">Activate the emergency plan, line up partner utilities and contractors, plan rest rotations.</p></div>
+</div>
+<div class="gcols">
+<div><h4>What past storms looked like</h4><ul>
+<li><b>2025 ice storm:</b> 0.2% a few days before, 8.8% the day it hit, 14% the next day.</li>
+<li><b>December 2025 ice storm:</b> 71% on December 29.</li>
+<li><b>May 2018 windstorm:</b> 41% and then 64%.</li>
+<li><b>2022 derecho:</b> only 2.1%, a storm day. Fast summer thunderstorms are the model's blind spot.</li></ul></div>
+<div><h4>How far to trust it</h4><ul>
+<li>The percentages are calibrated: over the training years they add up to the 37 major events that actually happened, so they are not inflated.</li>
+<li>A low number is not a guarantee. Sudden summer thunderstorms can score low.</li>
+<li>It says how likely an event is, not how big. The crew figures cover the size if one happens.</li>
+<li>Tested on years the model had not seen: flagging the riskiest 37 days a year caught 29 of 37 major events.</li></ul></div>
+</div>
+<p class="oneliner">In short: above 1% we prepare, above 10% we mobilize.</p>
+</div>
+<div class="regions" id="regions"></div>
+<p class="sm m" style="margin-top:12px">Forecast from Open-Meteo, pulled fresh each time this page loads or you press Refresh. Forecast gusts are corrected to the weather record the model learned from, by matching each region's last 90 days of forecasts against ERA5. Past-storm replays use ERA5 records; those storms were part of the model's training data.</p>
+</div>
+</section>
+
+<style>
+.eng{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:820px){.eng{grid-template-columns:minmax(0,1fr)}}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 18px}
+button{font:500 15px Inter,sans-serif;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-bottom:12px}
+.sl label{font-size:15px}.sl output{font-weight:600;font-variant-numeric:tabular-nums}
+.sl input{grid-column:1/-1;width:100%;accent-color:var(--acc);height:28px}
+.read{background:var(--panel);border-radius:12px;padding:clamp(18px,3vw,28px)}
+.tier{display:inline-block;font:700 15px Inter,sans-serif;padding:6px 12px;border-radius:999px;margin-bottom:10px}
+.prob{font:700 clamp(52px,8vw,84px)/1 "Barlow Condensed",sans-serif}
+.gauge{height:14px;border-radius:7px;background:linear-gradient(90deg,#3fae6a 0 12%,#f2b000 12% 55%,#e0482f 55%);position:relative;margin:14px 0 6px}
+.gauge i{position:absolute;top:-5px;width:4px;height:24px;background:var(--ink);border-radius:2px;transform:translateX(-2px)}
+.gl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.cards div{border-top:2px solid var(--line);padding-top:8px}
+.cards b{display:block;font:700 30px/1.1 "Barlow Condensed",sans-serif}
+.cards span{font-size:14px;color:var(--mute)}
+</style>
+<section class="band" id="engine">
+<div class="wrap">
+<h2>Storm risk engine: will tomorrow's weather become a major event?</h2>
+<p class="m">A logistic model trained on 9.5 years of daily weather across six Hydro One regions (Perth, Peterborough, Orillia, Owen Sound, London, Sudbury) against the 37 dates when Hydro One declared a major event. Pick a past storm or drag the sliders to a forecast.</p>
+<div class="eng">
+<div>
+<div class="presets" id="presets"></div>
+<div id="sliders"></div>
+</div>
+<div class="read" aria-live="polite">
+<span class="tier" id="tier"></span>
+<div class="prob" id="prob"></div>
+<div class="m sm">chance this day starts a major event (10%+ of customers out)</div>
+<div class="sm" id="mult" style="font-weight:600;margin-top:4px"></div>
+<div class="gauge"><i id="gpin"></i></div>
+<div class="gl"><span>Normal day</span><span>Storm day: pre-stage crews</span><span>Major-event watch</span></div>
+<p class="sm" id="action" style="margin-top:14px"></p>
+<h3 style="margin-top:18px">If it does become a major event</h3>
+<div class="cards">
+<div><b id="c50"></b><span>customers out, typical event</span></div>
+<div><b id="c90"></b><span>customers out, severe (1 in 10) event</span></div>
+<div><b id="w50"></b><span>peak crew workforce, typical</span></div>
+<div><b id="w90"></b><span>peak crew workforce, severe</span></div>
+</div>
+<p class="sm m" style="margin-top:14px" id="cap"></p>
+</div>
+</div>
+</div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.chart{width:100%;height:280px;display:block}
+.cmp{margin:6px 0 18px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px;margin:4px 0}
+.row .b{height:16px;border-radius:0 4px 4px 0;background:var(--wind)}
+.row .b.r{background:var(--acc)}
+.row em{font-style:normal;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.ind h3{margin:16px 0 4px;font-size:20px}
+.verdict{border-left:4px solid var(--acc);padding:4px 0 4px 16px;margin:10px 0 24px;max-width:75ch}
+</style>
+<section class="band" id="trends" style="border-top:1px solid var(--line)">
+<div class="wrap">
+<h2>Storms aren't more frequent yet, but winters are turning to ice and rain</h2>
+<div class="verdict">
+<p>Across 1995 to 2025 the model finds no significant rise in how often the weather produces major-event conditions (about 3.7 a year in 1995–2005 and 3.9 in 2015–2025). The change is in winter: days of winter rain are up 24% and freezing-rain days up 30% between those decades. That is the weather behind the 2025 ice storm, and ice storms take the longest to fix. Outage impact is also lumpier: three years (2018, 2022, 2025) produced about two-thirds of major-event outage hours since 2015.</p>
+<p class="sm m" style="margin:0">Hydro One itself reports more storm days in recent years (38 in 2023 against a 10-year average of 33). The weather data here under-counts fast summer thunderstorms, so treat these trends as a floor.</p>
+</div>
+<div class="two">
+<div>
+<h3>Major-event weather, 1995–2026</h3>
+<p class="sm m">Bars: modelled major events per year from weather alone. Dots: events Hydro One actually declared (2026 reported to June 30).</p>
+<svg class="chart" id="trend" role="img" aria-label="Modelled and actual major events per year"></svg>
+</div>
+<div>
+<h3>Outage hours from major events, 2015–2025</h3>
+<p class="sm m">Customer-hours of interruption from major events, millions (OEB reliability filings, Hydro One Networks).</p>
+<svg class="chart" id="ch" role="img" aria-label="Customer-hours from major events by year"></svg>
+</div>
+</div>
+<div class="ind">
+<h3>Winter instability, average days a year per region</h3>
+<div class="cmp" id="cmp"></div>
+<p class="sm m">Blue: 1995–2005. Orange: 2015–2025. Six-region ERA5 averages. Winter rain is 2 mm or more of liquid precipitation in December to March; freezing rain is 2 mm or more of rain with highs at or below 3°C and lows below freezing; freeze–thaw is a day crossing 0°C. None of the decade changes is statistically significant on its own; together they point the same way.</p>
+</div>
+</div>
+</section>
+
+<style>
+.sim{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:820px){.sim{grid-template-columns:minmax(0,1fr)}}
+.deep button{background:transparent;color:var(--onDeep);border-color:#3d6b7a}
+.deep button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0a02}
+.deep .sl input{accent-color:var(--acc)}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:1px solid #2c5867}
+.out div{padding:12px 12px 8px 0;border-bottom:1px solid #2c5867}
+.out b{display:block;font:700 clamp(28px,3.2vw,38px)/1.05 "Barlow Condensed",sans-serif;color:#fff}
+.out b.a{color:var(--acc)}
+.out span{font-size:14px;color:var(--muteDeep)}
+#hist,#mon{width:100%;height:230px;display:block;margin-top:8px}
+</style>
+<section class="band deep" id="sim">
+<div class="wrap">
+<h2>Labour demand simulator: 20,000 possible years</h2>
+<p class="m">An insurance-style frequency × severity model. Each simulated year draws a number of major events and a size for each, from Hydro One's 37 events, then converts them to restoration person-hours and peak crew size.</p>
+<div class="sim">
+<div>
+<div class="presets" id="scen"></div>
+<div id="sim-sl"></div>
+</div>
+<div>
+<div class="out">
+<div><b id="o50"></b><span>person-hours, typical year (P50)</span></div>
+<div><b class="a" id="o90"></b><span>person-hours, bad year (P90)</span></div>
+<div><b id="ofte"></b><span>full-time equivalents, typical vs bad year</span></div>
+<div><b id="ocost"></b><span>emergency labour cost, typical vs bad year</span></div>
+<div><b class="a" id="oaid"></b><span>chance a year has an event beyond in-house surge capacity</span></div>
+<div><b id="opk"></b><span>largest single-event workforce, bad year</span></div>
+</div>
+<h3 style="margin-top:22px">How a year's restoration workload is spread</h3>
+<svg id="hist" role="img" aria-label="Distribution of simulated annual restoration person-hours"></svg>
+<p class="sm m">Each bar is the share of simulated years. P50 and P90 marked.</p>
+</div>
+</div>
+<h3 style="margin-top:26px">When to have crews ready: major events by month</h3>
+<svg id="mon" role="img" aria-label="Major events by month 2017 to 2026 and modelled risky days by month"></svg>
+<p class="sm m">Bars: Hydro One major events by start month, 2017 to June 2026 (37 events). Line: average high-risk weather days per month from the model, 1995–2025. April to June and December are the peaks, which argues for keeping vacation blackouts, apprentice rotations and contractor standby agreements aligned to them.</p>
+</div>
+</section>
+
+<style>
+.meth{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:clamp(18px,3vw,36px)}
+.meth ul{padding-left:18px;margin:0}.meth li{margin-bottom:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600}
+</style>
+<section class="band" id="method">
+<div class="wrap">
+<h2>How it works, how well it works, and what it can't do</h2>
+<div class="meth">
+<div>
+<h3>Data</h3>
+<ul>
+<li>Daily weather 1995 to Dec 8 2026 for six points across Hydro One's territory: peak wind gust, rain, snow, high and low temperature (ECMWF ERA5 reanalysis via Open-Meteo).</li>
+<li>All 37 Hydro One Networks major events, January 2017 to June 2026: date, cause, customers interrupted, hours to restore 90% (OEB major event response reports).</li>
+<li>Annual customer-hours of interruption from major events, 2015–2025 (OEB system reliability filings).</li>
+<li>Workforce anchors: 4,800+ staff for the 2025 ice storm (Hydro One 2025 annual report); a 3,200-person team for the 2022 derecho (Hydro One news release).</li>
+</ul>
+</div>
+<div>
+<h3>Validation</h3>
+<ul>
+<li>Leave-one-year-out testing: the model is retrained ten times, each time hiding a year and predicting it. Out-of-sample AUC is 0.91.</li>
+<li>Flagging the riskiest 10% of days (about 37 a year, close to Hydro One's own 33 storm days) catches 29 of 37 major events in held-out years. The riskiest 5% catches 21.</li>
+<li>Missed: mostly fast summer thunderstorms and squall lines (e.g. June 30 2026, the April 2023 and April 2024 wind events) that daily reanalysis smooths away, plus the November 2024 snow event.</li>
+<li>Labour model check: calibrated on the 2025 ice storm, it implies about 3,750 people for the 2022 derecho against 3,200 reported.</li>
+</ul>
+</div>
+<div>
+<h3>Limits and next steps</h3>
+<ul>
+<li>Six weather points stand in for a province-wide territory. Hourly data, lightning and convective indices would lift thunderstorm detection.</li>
+<li>Event size isn't predicted from weather yet: it's drawn from history. With Hydro One's internal outage, crew-hour and timesheet data, size and crew-hours could be learned directly.</li>
+<li>Labour covers major events only. Everyday outages (about 11 to 14 million customer-hours a year from all causes) sit outside this model.</li>
+<li>Natural extensions: a live 72-hour forecast feed, crew-location optimisation by operations centre, and an overtime-fatigue tracker.</li>
+</ul>
+</div>
+</div>
+<h3 style="margin-top:28px">Labour model assumptions</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Item</th><th>Value</th><th>Basis</th></tr></thead>
+<tbody>
+<tr><td>Event size</td><td>Lognormal, median 222,000 customers</td><td>Fitted to 37 Hydro One major events</td></tr>
+<tr><td>Hours to restore 90%</td><td>61 h for a median event, rising with size</td><td>Log-log fit on 29 events with reported times (r = 0.61)</td></tr>
+<tr><td>Person-hours</td><td>customers × restore hours × labour factor</td><td>Factor calibrated to the 2025 ice storm: 4,800 staff over about 12 days on 16-hour shifts at 60% average loading</td></tr>
+<tr><td>Peak workforce</td><td>person-hours ÷ (restoration window × shift × 60%)</td><td>Window = 1.6 × hours to restore 90%</td></tr>
+<tr><td>Cost per hour</td><td>Default $95</td><td>Assumed blended rate. A union recruitment posting for Hydro One work lists a powerline technician package of about $66 an hour before overtime</td></tr>
+<tr><td>In-house surge capacity</td><td>Default 2,700 people</td><td>The 2022 derecho team of 3,200 less about 500 people from other utilities and contractors</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:28px">Sources</h3>
+<ul class="sm">
+<li><a href="https://oeb.ca/node/4314">OEB Open Data: Major Event Response Reporting (RRR 2.1.4.2.10)</a></li>
+<li><a href="https://oeb.ca/node/3785">OEB Open Data: System Reliability Indicators (RRR 2.1.4.2)</a></li>
+<li><a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo historical weather API (ERA5)</a></li>
+<li><a href="https://www.hydroone.com/investor-relations/2025-annual-report">Hydro One 2025 annual report</a></li>
+<li><a href="https://www.newswire.ca/news-releases/hydro-one-restores-power-to-more-than-652-000-customers-following-saturday-s-devastating-storm-813880278.html">Hydro One, May 26 2022: 3,200 power workers after the derecho</a></li>
+<li><a href="https://www.hydroone.com/abouthydroone/RegulatoryInformation/dxrates/Documents/HONI_JRAP_Settlement%20Commitments_20241220.pdf">Hydro One JRAP settlement commitments: 38 storm days in 2023 vs 33-day average</a></li>
+</ul>
+</div>
+</section>
+
+<div class="tip" id="tip"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const tip=$('tip');
+const showTip=(e,h)=>{tip.innerHTML=h;tip.style.opacity=1;const x=Math.min(e.clientX+14,innerWidth-270);tip.style.left=x+'px';tip.style.top=(e.clientY+14)+'px'};
+const hideTip=()=>tip.style.opacity=0;
+const fmt=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+'M':n>=1e4?Math.round(n/1e3)+'k':Math.round(n).toLocaleString();
+const fmtN=n=>Math.round(n).toLocaleString();
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const clear=s=>{while(s.firstChild)s.removeChild(s.firstChild)};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+/* ---------- data ---------- */
+const EV=[["2017-01-10","",195000,60,1],["2017-03-08","",143000,36,0],["2017-04-07","",156000,64,0],["2017-04-27","",138000,58,0],["2017-05-18","",142000,46,0],["2017-10-15","",141500,35,0],["2018-04-04","",236000,36,0],["2018-04-14","ice",467000,80,1],["2018-05-04","wind",620000,76,1],["2018-06-30","",163000,66,1],["2018-09-21","wind",507000,108,1],["2019-02-24","",190000,35,1],["2019-11-01","",233000,58,1],["2020-06-10","wind",216000,null,1],["2020-11-15","wind",572000,66,1],["2021-09-12","wind",147200,84,0],["2021-12-11","wind",761100,149,1],["2022-04-15","wind",213000,61,1],["2022-05-21","wind",890100,null,1],["2022-06-17","wind",252000,null,1],["2022-12-15","",232000,82,1],["2022-12-23","",525000,111,1],["2023-02-22","ice",46000,86,1],["2023-04-05","wind",359000,70,1],["2024-04-02","wind",325000,null,1],["2024-04-12","wind",96000,34,0],["2024-06-13","wind",142000,41,0],["2024-11-29","snow",108000,66,0],["2025-03-29","ice",1133000,182,1],["2025-04-29","wind",181000,39,1],["2025-06-21","wind",168000,50,1],["2025-07-24","wind",158000,43,1],["2025-12-28","ice",239000,44,1],["2026-05-23","wind",76000,null,0],["2026-05-29","wind",132000,null,0],["2026-06-13","wind",49000,null,0],["2026-06-30","wind",525000,null,1]];
+const NAMES={"2018-05-04":"May 2018 windstorm","2022-05-21":"2022 derecho","2025-03-29":"2025 ice storm","2021-12-11":"Dec 2021 windstorm","2020-11-15":"Nov 2020 windstorm"};
+const YR=[[1995,3.72,11.2,2.8,69.5],[1996,2.72,15.7,3.3,83.3],[1997,3.89,12.7,4,81.2],[1998,4.04,18,4.2,78],[1999,3.69,13.3,1.7,77.2],[2000,2.2,12.7,1.7,65.2],[2001,6.14,10.7,3.3,69.8],[2002,4.97,11.3,1.2,95.8],[2003,2.62,11.3,2.7,66.2],[2004,3.09,12.7,1.2,71],[2005,3.46,10.3,1.3,55.2],[2006,4.64,20.2,3.5,76.8],[2007,3.11,12,2.7,60],[2008,3.66,17.5,2,68.2],[2009,2.8,12.8,1.8,70.2],[2010,3.09,7.8,0.7,66.2],[2011,2.4,13,2.5,72.8],[2012,3.01,17.5,2.7,90.8],[2013,5.67,11.2,2.8,74.8],[2014,3.33,8.5,1.7,62.2],[2015,2.87,12.2,2.5,62.5],[2016,5.7,20.3,3.3,78.7],[2017,4.43,16.7,3,68.8],[2018,7.71,17.3,5.7,97.3],[2019,4.47,16,5.3,77.5],[2020,3.83,17,2.3,100.3],[2021,3.01,10.3,0.5,75],[2022,3.96,15.5,2.7,70.3],[2023,0.94,17.5,3.7,90],[2024,1.59,18.5,2.5,75.2],[2025,4.07,12.8,4.3,72.2],[2026,3.48,12.8,2.2,56.5]];
+const MO_RISK=[[1,0,2,0,3,1,2,5,4,13,2,0],[5,2,4,4,2,0,3,2,3,4,0,4],[4,4,2,2,4,4,2,5,6,3,0,0],[4,1,6,0,6,5,5,2,2,3,6,2],[1,2,4,0,7,8,6,3,2,2,5,2],[2,0,2,2,6,12,0,0,5,0,0,4],[0,4,1,5,0,3,5,6,5,9,3,2],[0,2,2,4,8,4,5,6,6,5,0,0],[0,3,2,2,2,5,5,4,9,4,4,2],[0,0,2,7,4,4,1,8,3,5,3,5],[3,2,0,3,0,2,6,4,7,2,11,0],[5,6,4,1,3,2,5,5,4,5,2,2],[0,0,4,4,2,6,2,5,6,5,2,4],[4,2,3,2,2,3,6,0,5,2,1,5],[0,4,2,9,11,1,2,5,2,6,1,4],[0,0,0,5,4,4,6,5,11,6,1,1],[0,2,1,12,2,2,2,5,2,4,4,0],[3,0,4,5,3,5,5,2,4,6,2,2],[6,0,0,8,5,3,4,0,0,2,5,2],[0,2,0,6,3,6,4,2,7,5,2,2],[0,0,0,5,6,7,4,5,4,3,4,4],[2,4,4,2,3,9,7,8,3,2,2,2],[4,1,4,7,4,5,0,4,3,8,2,2],[0,2,1,7,7,7,4,6,6,2,1,2],[1,4,6,9,5,4,5,3,8,1,4,2],[1,2,2,5,0,5,2,2,6,8,4,2],[0,0,5,1,4,10,5,0,9,0,0,6],[0,1,5,2,2,3,7,3,1,0,3,6],[2,1,2,2,0,0,2,3,0,0,0,0],[3,2,0,5,4,6,0,0,0,1,1,0],[0,0,7,6,0,5,7,0,3,2,1,5]];
+const CH={2015:6.10,2016:6.60,2017:6.19,2018:21.13,2019:2.70,2020:8.84,2021:9.83,2022:34.53,2023:6.54,2024:6.25,2025:54.60};
+const M={w:[-3.539,0.199,1.188,-0.102,-0.61,0.367,0.341,1.261,-0.076,0.085,0.293,0.92],b:-3.275,mu:[1.5504,1.7553,0.2189,0.1746,1.8625,0.522,1.3458,0.4813,0.4155],sd:[1.1833,1.7848,0.8522,0.5171,1.0346,0.7588,1.1119,1.1928,0.8229]};
+const SEV={mu:12.310,sd:0.750,ha:-0.617,hb:0.384,hs:0.352};
+
+/* ---------- labour core ---------- */
+const L={c:0.0027,shift:16,util:0.6,cap:2700,rate:95};
+const h90=(ci,e=0)=>Math.exp(SEV.ha+SEV.hb*Math.log(ci)+SEV.hs*e);
+const ph=(ci,h)=>L.c*ci*h;
+const peak=(p,h)=>p/((h*1.6/24)*L.shift*L.util);
+
+/* ---------- hero bubbles ---------- */
+const bub=$('bub');
+function drawBub(){clear(bub);const W=bub.clientWidth,H=bub.clientHeight,pl=10,pr=10,pt=20,pb=26;
+const t0=Date.UTC(2017,0,1),t1=Date.UTC(2026,11,31);const x=d=>pl+(Date.parse(d)-t0)/(t1-t0)*(W-pl-pr);
+const r=ci=>Math.max(3,Math.sqrt(ci/1133000)*Math.min(48,W/20));const base=H-pb;
+for(let y=2017;y<=2026;y++){const xx=x(y+'-01-01');el('line',{x1:xx,x2:xx,y1:pt,y2:base,stroke:'#2c5867','stroke-width':1},bub);el('text',{x:xx+4,y:H-8,fill:'#a9c6cf','font-size':12},bub).textContent=y}
+const sorted=[...EV].sort((a,b)=>b[2]-a[2]);const pos={};
+for(const e of sorted){const rr=r(e[2]);const cx=x(e[0]);const cy=base-rr-4-((+e[0].slice(5,7))%4)*Math.min(26,H/12);const col=e[1]=='wind'?css('--wind'):e[1]=='ice'?css('--icec'):css('--snow');
+pos[e[0]]=[cx,cy,rr];const c=el('circle',{cx,cy,r:rr,fill:col,'fill-opacity':.85,stroke:'#0f3340','stroke-width':2},bub);
+const cause=e[1]=='wind'?'Wind / thunderstorm':e[1]=='ice'?'Freezing rain / ice':e[1]=='snow'?'Snow':'Cause not stated';
+const h=`<b>${NAMES[e[0]]||e[0]}</b><br>${e[0]} · ${cause}<br>${fmtN(e[2])} customers interrupted${e[3]?`<br>${e[3]} h to restore 90%`:''}${e[4]?'<br>Outside crews called in':''}`;
+c.addEventListener('pointermove',ev=>showTip(ev,h));c.addEventListener('pointerleave',hideTip)}
+for(const [d,n] of [["2025-03-29","2025 ice storm"],["2022-05-21","2022 derecho"],["2018-05-04","2018 windstorm"]]){const [px,py,pr2]=pos[d];const t=el('text',{x:Math.max(50,Math.min(px,W-60)),y:Math.max(14,py-pr2-8),fill:'#ff8a55','font-size':13,'font-weight':600,'text-anchor':'middle'},bub);t.textContent=n}}
+const roB=new ResizeObserver(drawBub);roB.observe(bub);
+
+/* ---------- risk engine ---------- */
+const SL=[
+{id:'gust',l:'Peak wind gust, km/h',min:30,max:130,st:1,v:68},
+{id:'reg',l:'Regions with damaging wind (of 6)',min:0,max:6,st:1,v:1},
+{id:'frz',l:'Freezing rain, mm',min:0,max:40,st:1,v:25},
+{id:'rain',l:'Heaviest rainfall, mm',min:0,max:80,st:1,v:26},
+{id:'snow',l:'Snowfall, cm',min:0,max:40,st:1,v:9},
+{id:'temp',l:'Average daytime high, °C',min:-20,max:35,st:1,v:3}];
+const PRE=[
+{n:'2025 ice storm',v:{gust:68,reg:1,frz:25,rain:26,snow:9,temp:3}},
+{n:'2022 derecho',v:{gust:62,reg:4,frz:0,rain:35,snow:0,temp:25}},
+{n:'May 2018 windstorm',v:{gust:98,reg:4,frz:0,rain:19,snow:0,temp:19}},
+{n:'Ordinary windy day',v:{gust:55,reg:1,frz:0,rain:5,snow:0,temp:12}},
+{n:'Calm day',v:{gust:35,reg:0,frz:0,rain:0,snow:0,temp:15}}];
+$('sliders').innerHTML=SL.map(s=>`<div class="sl"><label for="${s.id}">${s.l}</label><output id="${s.id}-o"></output><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.st}" value="${s.v}"></div>`).join('');
+$('presets').innerHTML=PRE.map((p,i)=>`<button type="button" data-i="${i}" aria-pressed="${i==0}">${p.n}</button>`).join('');
+const V=id=>+$(id).value;
+function risk(){const g=V('gust'),n=V('reg'),fr=V('frz'),rn=V('rain'),sn=V('snow'),t=V('temp');
+const ga=Math.max(0,g-38);const f=[ga/10,ga*(n+0.25*(6-n))/30,g>=70?n:0,Math.log1p(fr),Math.log1p(Math.max(rn,fr)),Math.log1p(sn),t/10,(t>=24&&rn>=2)?Math.max(1,n):0,(t>=20?1:0)*ga/10];
+const z=f.map((v,j)=>(v-M.mu[j])/M.sd[j]);const x=[1,...z,z[6]*z[0],z[3]*z[4]];let s=M.b;for(let j=0;j<x.length;j++)s+=M.w[j]*x[j];return 1/(1+Math.exp(-s))}
+const q90=1.2816;
+function upd(){for(const s of SL)$(s.id+'-o').textContent=$(s.id).value;
+const p=risk();const pct=p*100;$('prob').textContent=(pct<1?pct.toFixed(1):pct<10?pct.toFixed(1):Math.round(pct))+'%';
+const pos=Math.min(100,p<0.0125?p/0.0125*12:p<0.10?12+(p-0.0125)/(0.0875)*43:55+Math.min(1,(p-0.10)/0.4)*45);$('gpin').style.left=pos+'%';{const m=p/(37/3468);$('mult').textContent=m<0.5?'Below the daily average of about 1%':p<0.0125?'About the daily average of about 1%':`${m<10?m.toFixed(1):Math.round(m)} times the daily average of about 1%`}
+const T=$('tier');if(p<0.0125){T.textContent='Normal day';T.style.background='#3fae6a';T.style.color='#04220f';$('action').textContent='Normal staffing. Routine on-call coverage handles scattered outages.'}
+else if(p<0.10){T.textContent='Storm day';T.style.background='#f2b000';T.style.color='#2a1d00';$('action').textContent='Riskier than about 90% of days. Pre-stage line and forestry crews in the forecast path, extend on-call, and confirm material stock.'}
+else{T.textContent='Major-event watch';T.style.background='#e0482f';T.style.color='#fff';$('action').textContent='Roughly 1 in '+Math.max(2,Math.round(1/p))+' days like this has started a major event. Activate the emergency plan, line up partner utilities and contractors, and plan rest rotations for 16-hour shifts.'}
+const c50=Math.exp(SEV.mu),c90=Math.exp(SEV.mu+q90*SEV.sd);const h50=h90(c50),hh=h90(c90);
+$('c50').textContent=fmt(c50);$('c90').textContent=fmt(c90);$('w50').textContent=fmtN(Math.round(peak(ph(c50,h50),h50)/10)*10);$('w90').textContent=fmtN(Math.round(peak(ph(c90,hh),hh)/10)*10);
+$('cap').textContent=`Event size is drawn from Hydro One's history, not predicted from the weather yet. Typical event: about ${Math.round(h50)} hours to restore 90% of customers and ${fmt(ph(c50,h50))} person-hours. Severe: about ${Math.round(hh)} hours and ${fmt(ph(c90,hh))} person-hours.`}
+$('sliders').addEventListener('input',()=>{document.querySelectorAll('#presets button').forEach(b=>b.setAttribute('aria-pressed','false'));upd()});
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=PRE[+b.dataset.i];for(const k in p.v)$(k).value=p.v[k];document.querySelectorAll('#presets button').forEach(x=>x.setAttribute('aria-pressed',x===b));upd()});
+upd();
+
+/* ---------- trend charts ---------- */
+const actual={};for(const e of EV){const y=+e[0].slice(0,4);actual[y]=(actual[y]||0)+1}
+function axisY(svg,W,pl,pr,y,ticks,lab){for(const t of ticks){const yy=y(t);el('line',{x1:pl,x2:W-pr,y1:yy,y2:yy,stroke:css('--line'),'stroke-width':1},svg);el('text',{x:pl-6,y:yy+4,'text-anchor':'end','font-size':12,fill:css('--mute')},svg).textContent=lab?lab(t):t}}
+const trend=$('trend');
+function drawTrend(){clear(trend);const W=trend.clientWidth,H=trend.clientHeight,pl=30,pr=8,pt=10,pb=24;const n=YR.length;const bw=(W-pl-pr)/n;const ymax=9;const y=v=>pt+(1-v/ymax)*(H-pt-pb);
+axisY(trend,W,pl,pr,y,[0,3,6,9]);
+YR.forEach((r,i)=>{const x0=pl+i*bw+1;const bh=y(0)-y(r[1]);const rc=el('rect',{x:x0,y:y(r[1]),width:Math.max(1,bw-2),height:bh,fill:css('--wind'),rx:2},trend);
+if(r[0]%5==0||r[0]==2026)el('text',{x:x0+bw/2,y:H-6,'text-anchor':'middle','font-size':12,fill:css('--mute')},trend).textContent=r[0];
+const a=actual[r[0]];if(a!=null){el('circle',{cx:x0+bw/2-1,cy:y(a),r:5,fill:css('--acc'),stroke:css('--bg'),'stroke-width':2},trend)}
+const hit=el('rect',{x:pl+i*bw,y:pt,width:bw,height:H-pt-pb,fill:'transparent'},trend);
+hit.addEventListener('pointermove',e=>showTip(e,`<b>${r[0]}${r[0]==2026?' (to Dec 8)':''}</b><br>Modelled from weather: ${r[1].toFixed(1)}${a!=null?`<br>Actually declared: ${a}${r[0]==2026?' (reported to Jun 30)':''}`:''}`));hit.addEventListener('pointerleave',hideTip)})}
+const roT=new ResizeObserver(drawTrend);roT.observe(trend);
+
+const ch=$('ch');
+function drawCH(){clear(ch);const W=ch.clientWidth,H=ch.clientHeight,pl=30,pr=8,pt=10,pb=24;const ys=Object.keys(CH);const bw=(W-pl-pr)/ys.length;const y=v=>pt+(1-v/60)*(H-pt-pb);
+axisY(ch,W,pl,pr,y,[0,20,40,60]);
+ys.forEach((k,i)=>{const v=CH[k];const big=v>20;const x0=pl+i*bw+bw*.15;el('rect',{x:x0,y:y(v),width:bw*.7,height:y(0)-y(v),fill:big?css('--acc'):css('--wind'),rx:3},ch);
+el('text',{x:x0+bw*.35,y:H-6,'text-anchor':'middle','font-size':12,fill:css('--mute')},ch).textContent=bw<34?("'"+k.slice(2)):k;
+if(big)el('text',{x:x0+bw*.35,y:y(v)-6,'text-anchor':'middle','font-size':12,'font-weight':600,fill:css('--ink')},ch).textContent=v.toFixed(0)+'M';
+const hit=el('rect',{x:pl+i*bw,y:pt,width:bw,height:H-pt-pb,fill:'transparent'},ch);hit.addEventListener('pointermove',e=>showTip(e,`<b>${k}</b><br>${v.toFixed(1)} million customer-hours from major events`));hit.addEventListener('pointerleave',hideTip)})}
+const roC=new ResizeObserver(drawCH);roC.observe(ch);
+
+const avg=(col,a,b)=>{const r=YR.filter(v=>v[0]>=a&&v[0]<=b);return r.reduce((s,v)=>s+v[col],0)/r.length};
+const IND=[['Winter rain days',2],['Freezing-rain days',3],['Freeze–thaw days',4]];
+$('cmp').innerHTML=IND.map(([n,c])=>{const a=avg(c,1995,2005),b=avg(c,2015,2025);const mx=Math.max(a,b)*1.1;const ch=Math.round((b/a-1)*100);
+return `<div class="row"><span>${n}</span><div class="b" style="width:${a/mx*100}%"></div><em>${a.toFixed(1)}</em></div><div class="row"><span class="m sm">${ch>0?'+':''}${ch}%</span><div class="b r" style="width:${b/mx*100}%"></div><em>${b.toFixed(1)}</em></div>`}).join('');
+
+/* ---------- simulator ---------- */
+const SSL=[
+{id:'lam',l:'Major events per year',min:1,max:8,st:0.1,v:3.9},
+{id:'sz',l:'Change in event size',min:-30,max:60,st:5,v:0,u:'%'},
+{id:'cap',l:'In-house surge capacity, people',min:1000,max:6000,st:100,v:2700},
+{id:'shift',l:'Shift length, hours',min:10,max:16,st:1,v:16},
+{id:'rate',l:'Emergency labour cost, $ per hour',min:60,max:160,st:5,v:95}];
+const SCN=[{n:'2017–26 average',v:{lam:3.9,sz:0}},{n:'Calmer (2017–21)',v:{lam:3.4,sz:0}},{n:'Recent (2022–26)',v:{lam:4.4,sz:0}},{n:'Climate stress',v:{lam:4.9,sz:25}}];
+$('sim-sl').innerHTML=SSL.map(s=>`<div class="sl"><label for="${s.id}">${s.l}</label><output id="${s.id}-o"></output><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.st}" value="${s.v}"></div>`).join('');
+$('scen').innerHTML=SCN.map((p,i)=>`<button type="button" data-i="${i}" aria-pressed="${i==0}">${p.n}</button>`).join('');
+const mul=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const NY=20000;let SIM=null;
+function simulate(){const rnd=mul(20261215);const nrm=()=>{let u=0,v=0;while(!u)u=rnd();v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const lam=V('lam'),sz=1+V('sz')/100;L.cap=V('cap');L.shift=V('shift');L.rate=V('rate');
+const tot=new Float64Array(NY),mx=new Float64Array(NY);let over=0;
+for(let i=0;i<NY;i++){let k=0,p=1,Lm=Math.exp(-lam);do{k++;p*=rnd()}while(p>Lm);k--;let t=0,m=0,o=0;
+for(let j=0;j<k;j++){const ci=Math.min(1.5e6,Math.exp(SEV.mu+SEV.sd*nrm())*sz);const h=h90(ci,nrm());const P=ph(ci,h);const w=peak(P,h);t+=P;if(w>m)m=w;if(w>L.cap)o=1}
+tot[i]=t;mx[i]=m;over+=o}
+const s=Float64Array.from(tot).sort(),sm=Float64Array.from(mx).sort();const q=(a,f)=>a[Math.floor(f*(a.length-1))];
+SIM={tot,p50:q(s,.5),p90:q(s,.9),p99:q(s,.99),over:over/NY,pk90:q(sm,.9)};
+for(const x of SSL)$(x.id+'-o').textContent=(x.id=='rate'?'$':'')+(+$(x.id).value).toLocaleString()+(x.u||'');
+$('o50').textContent=fmt(SIM.p50);$('o90').textContent=fmt(SIM.p90);
+$('ofte').textContent=Math.round(SIM.p50/1800)+' vs '+Math.round(SIM.p90/1800);
+const $m=v=>'$'+(v/1e6>=10?Math.round(v/1e6):(v/1e6).toFixed(1))+'M';$('ocost').textContent=$m(SIM.p50*L.rate)+' vs '+$m(SIM.p90*L.rate);
+$('oaid').textContent=Math.round(SIM.over*100)+'%';$('opk').textContent=fmtN(Math.round(SIM.pk90/10)*10)+' people';
+drawHist()}
+const hist=$('hist');
+function drawHist(){if(!SIM)return;clear(hist);const W=hist.clientWidth,H=hist.clientHeight,pl=8,pr=8,pt=18,pb=24;const top=Math.max(SIM.p99,1);const nb=30;const bins=new Array(nb).fill(0);
+for(const v of SIM.tot){bins[Math.min(nb-1,Math.floor(v/top*nb))]++}const bmax=Math.max(...bins);const bw=(W-pl-pr)/nb;const y=v=>pt+(1-v/bmax)*(H-pt-pb);
+bins.forEach((c,i)=>{const lo=i*top/nb,hi=(i+1)*top/nb;const r=el('rect',{x:pl+i*bw+1,y:y(c),width:Math.max(1,bw-2),height:y(0)-y(c),fill:lo>=SIM.p90?css('--acc'):css('--ice'),rx:2},hist);
+const hit=el('rect',{x:pl+i*bw,y:pt,width:bw,height:H-pt-pb,fill:'transparent'},hist);hit.addEventListener('pointermove',e=>showTip(e,`${fmt(lo)}–${fmt(hi)}${i==nb-1?'+':''} person-hours<br>${(c/NY*100).toFixed(1)}% of simulated years`));hit.addEventListener('pointerleave',hideTip)});
+for(const [v,n] of [[SIM.p50,'P50'],[SIM.p90,'P90']]){const x=pl+v/top*(W-pl-pr);el('line',{x1:x,x2:x,y1:pt-4,y2:H-pb,stroke:'#fff','stroke-width':2,'stroke-dasharray':'4 3'},hist);el('text',{x:x+4,y:pt-6,fill:'#fff','font-size':12,'font-weight':600},hist).textContent=n+' '+fmt(v)}
+el('text',{x:pl,y:H-6,fill:'#a9c6cf','font-size':12},hist).textContent='0';el('text',{x:W-pr,y:H-6,fill:'#a9c6cf','font-size':12,'text-anchor':'end'},hist).textContent=fmt(top)+' person-hours (P99)'}
+const roH=new ResizeObserver(drawHist);roH.observe(hist);
+$('sim-sl').addEventListener('input',()=>{document.querySelectorAll('#scen button').forEach(b=>b.setAttribute('aria-pressed','false'));simulate()});
+$('scen').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=SCN[+b.dataset.i];for(const k in p.v)$(k).value=p.v[k];document.querySelectorAll('#scen button').forEach(x=>x.setAttribute('aria-pressed',x===b));simulate()});
+simulate();
+
+/* ---------- months ---------- */
+const evm=new Array(12).fill(0);for(const e of EV)evm[+e[0].slice(5,7)-1]++;
+const rm=new Array(12).fill(0);for(const r of MO_RISK)r.forEach((v,i)=>rm[i]+=v/MO_RISK.length);
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mon=$('mon');
+function drawMon(){clear(mon);const W=mon.clientWidth,H=mon.clientHeight,pl=26,pr=8,pt=12,pb=24;const bw=(W-pl-pr)/12;const ym=10;const y=v=>pt+(1-v/ym)*(H-pt-pb);
+for(const t of [0,5,10]){const yy=y(t);el('line',{x1:pl,x2:W-pr,y1:yy,y2:yy,stroke:'#2c5867'},mon);el('text',{x:pl-6,y:yy+4,'text-anchor':'end','font-size':12,fill:'#a9c6cf'},mon).textContent=t}
+const pts=[];evm.forEach((c,i)=>{const x0=pl+i*bw+bw*.18;const hot=c>=4;el('rect',{x:x0,y:y(c),width:bw*.64,height:y(0)-y(c),fill:hot?css('--acc'):css('--ice'),rx:3},mon);
+el('text',{x:pl+i*bw+bw/2,y:H-6,'text-anchor':'middle','font-size':12,fill:'#a9c6cf'},mon).textContent=bw<30?MN[i][0]:MN[i];pts.push([pl+i*bw+bw/2,y(rm[i])]);
+const hit=el('rect',{x:pl+i*bw,y:pt,width:bw,height:H-pt-pb,fill:'transparent'},mon);hit.addEventListener('pointermove',e=>showTip(e,`<b>${MN[i]}</b><br>${c} major events, 2017–2026<br>${rm[i].toFixed(1)} high-risk weather days a year (model, 1995–2025)`));hit.addEventListener('pointerleave',hideTip)});
+el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#fff','stroke-width':2},mon);for(const p of pts)el('circle',{cx:p[0],cy:p[1],r:4,fill:'#fff',stroke:'#0f3340','stroke-width':2},mon);
+const li=pts[11];el('text',{x:li[0]-6,y:li[1]-10,'text-anchor':'end','font-size':12,fill:'#fff'},mon).textContent='High-risk days (model)'}
+const roM=new ResizeObserver(drawMon);roM.observe(mon);
+
+new MutationObserver(()=>{drawBub();drawTrend();drawCH();drawHist();drawMon()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S=[["Perth",44.90,-76.25,36,67.3],["Peterborough",44.30,-78.32,37.8,69.1],["Orillia",44.61,-79.42,36,68.4],["Owen Sound",44.57,-80.94,40,75.2],["London",42.98,-81.25,38.9,71.6],["Sudbury",46.49,-80.99,37.8,66.6]];
+const LM={w:[-3.539,0.199,1.188,-0.102,-0.61,0.367,0.341,1.261,-0.076,0.085,0.293,0.92],b:-3.275,th:-1.094,
+mu:[1.5504,1.7553,0.2189,0.1746,1.8625,0.522,1.3458,0.4813,0.4155],sd:[1.1833,1.7848,0.8522,0.5171,1.0346,0.7588,1.1119,1.1928,0.8229]};
+const VARS='wind_gusts_10m_max,precipitation_sum,snowfall_sum,temperature_2m_max,temperature_2m_min';
+const LAT=S.map(s=>s[1]).join(','),LON=S.map(s=>s[2]).join(',');
+const TZ='America%2FToronto';
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const add=(s,n)=>{const [y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
+const dt=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function get(url){const r=await fetch(url);if(!r.ok){let t='';try{t=(await r.json()).reason||''}catch(e){}throw new Error(`weather service answered ${r.status}${t?': '+t:''}`)}const j=await r.json();return Array.isArray(j)?j:[j]}
+
+/* labour if an event happens (same model as the simulator) */
+const LAB={mu:12.310,sd:0.750,ha:-0.617,hb:0.384,c:0.0027,shift:16,util:0.6};
+const crew=ci=>{const h=Math.exp(LAB.ha+LAB.hb*Math.log(ci));const ph=LAB.c*ci*h;return {h,ph,peak:ph/((h*1.6/24)*LAB.shift*LAB.util)}};
+const TYP=crew(Math.exp(LAB.mu)),SEV=crew(Math.exp(LAB.mu+1.2816*LAB.sd));
+
+/* quantile mapping of forecast gusts onto ERA5, per region */
+const quant=(s,q)=>{const i=q*(s.length-1),lo=Math.floor(i),hi=Math.ceil(i);return s[lo]+(s[hi]-s[lo])*(i-lo)};
+/* Built-in correction (fitted Dec 15 2026 on Sep 14 to Dec 8 2026), used when the weather archive can't be reached */
+const FALLBACK=[[[14,17,20.5,21.5,24.3,25.1,26.1,29,30.1,31.8,33.1,33.8,34.6,35.9,37.3,39.1,39.2,41,41.4,42.1,45.6,46.8,52,53.2,58.5],[17,19.9,21.2,24.3,26.5,28.4,29.5,29.9,30.6,31.8,32.4,33.6,34.6,34.6,36,36.6,37.2,39.1,40.7,42.3,43.2,46.8,48,52.9,58.3]],[[15.9,18.4,19.6,21.5,22.4,23.7,25.2,26.1,27,28.4,29.6,31.3,32.8,33.8,35.2,36.6,38.6,42.3,45.3,46.3,48.5,49.7,52.4,59.3,62.7],[17.9,20.3,22.1,24,25.1,26.3,26.4,27.8,29.2,30.1,31.2,32.8,33.8,34.6,37.4,38.2,38.9,40.7,42.5,43.6,44.8,47.9,50.5,56.7,61.7]],[[16.2,18.1,20.9,22.3,23.1,24.1,25.9,28.3,30.6,31.1,32.3,32.8,34.2,36,37.9,40.1,41,42.5,44.2,45.9,46.8,48.7,52.5,54.6,64.6],[19.7,20.3,21.6,22.7,23.4,24,24.8,25.8,27.7,28.5,29.4,31.1,32.2,32.8,33.2,34.8,35.7,37.8,40.6,41.8,43.8,46.9,49,52.9,63.8]],[[17.3,19.8,21.6,24.1,25.8,27.4,28.4,29.4,30.6,32,33,36,36.5,38.1,39,41.6,42.5,43.4,45.6,47.4,49.3,50.3,54.5,58.5,63],[20.8,22,23.9,25.5,26.6,28.8,30.2,30.6,32.8,33.9,35.8,36.9,38.5,40.2,42,43.1,45.4,46.1,47.9,48.7,49.9,51.1,52.2,55.6,63.7]],[[18.2,19.6,21.8,24,25.7,27,28.4,28.8,29.9,31.4,34.5,35.3,36.7,38.2,38.9,40.9,41.8,42.5,43.6,43.9,44.9,47.6,53.5,59.7,70.4],[17.6,20.3,22.9,24.5,25.4,27.1,27.7,28.4,29.4,30.7,32.3,33.5,35.3,37.6,38.6,39.5,40.1,41.6,42.5,45,46.3,46.9,49,52.2,65.1]],[[13.9,19.5,22,22.3,24.1,24.8,25.6,27,28,32.1,33.5,35.6,36.9,37.8,38.5,40,41.8,42.5,43.5,45.3,47.8,49,50.8,55,57.2],[16.1,21.2,22.7,23.8,25.1,27.5,29.2,30.4,32.7,33.2,33.7,34.2,34.6,36.7,38,40,40.7,41.8,42.7,44.6,46.4,48.7,50.8,55.4,58.4]]];
+function mapper(pairs){if(pairs.length<30)return null;const a=pairs.map(p=>p[0]).sort((x,y)=>x-y),b=pairs.map(p=>p[1]).sort((x,y)=>x-y);
+const qs=Array.from({length:25},(_,i)=>0.02+i*0.04);const src=[],dst=[];for(const q of qs){src.push(Math.max(src.at(-1)??-1e9,quant(a,q)));dst.push(Math.max(dst.at(-1)??-1e9,quant(b,q)))}
+return qmap(src,dst)}
+function qmap(src,dst){return g=>{if(g==null)return g;if(g<=src[0])return Math.max(0,g-(src[0]-dst[0]));if(g>=src.at(-1))return g-(src.at(-1)-dst.at(-1));for(let i=1;i<src.length;i++)if(g<=src[i]){const t=src[i]==src[i-1]?0:(g-src[i-1])/(src[i]-src[i-1]);return dst[i-1]+t*(dst[i]-dst[i-1])}return g}}
+
+/* features and score: same definitions the model was trained on */
+function scoreSeries(sites){const T=sites[0].time,F=[],R=[];
+for(let i=0;i<T.length;i++){let gmax=0,gsum=0,n98=0,ice=0,pmax=0,smax=0,tx=0,ww=0;const reg=[];
+sites.forEach((d,k)=>{const g=d.g[i]??0,p=d.p[i]??0,sn=d.s[i]??0,tmx=d.tx[i]??0,tmn=d.tn[i]??0;const ga=Math.max(0,g-S[k][3]);gmax=Math.max(gmax,ga);gsum+=ga;if(g>=S[k][4])n98++;
+const liq=Math.max(0,p-sn/0.7);const fr=(tmx<=3&&tmn<=-0.5)?liq:0;ice=Math.max(ice,fr);pmax=Math.max(pmax,p);smax=Math.max(smax,sn);tx+=tmx/sites.length;if(tmx>=24&&p>=2)ww++;
+reg.push({name:S[k][0],g,graw:d.graw?d.graw[i]:null,p,fr,sn,tmx,extreme:g>=S[k][4]})});
+F.push([gmax/10,gsum/30,n98,Math.log1p(ice),Math.log1p(pmax),Math.log1p(smax),tx/10,ww,(tx>=20?1:0)*gmax/10]);R.push(reg)}
+return T.map((t,i)=>{const X=F[i].map((v,j)=>Math.max(v,i?F[i-1][j]:v));const z=X.map((v,j)=>(v-LM.mu[j])/LM.sd[j]);const x=[1,...z,z[6]*z[0],z[3]*z[4]];
+let s=0;for(let j=0;j<x.length;j++)s+=LM.w[j]*x[j];const p=1/(1+Math.exp(-(s+LM.b)));
+const tier=p>=0.10?'Major-event watch':s>=LM.th?'Storm day':'Normal';return {date:t,p,tier,reg:R[i]}})}
+const site=(o,graw)=>({time:o.daily.time,g:o.daily.wind_gusts_10m_max,p:o.daily.precipitation_sum,s:o.daily.snowfall_sum,tx:o.daily.temperature_2m_max,tn:o.daily.temperature_2m_min,graw});
+
+/* Storm replays: ERA5 daily records, 5 days before to 2 days after (sites x [gust, precip, snow, high, low]) */
+const REPLAY={"2025-03-29":{"time":["2025-03-24","2025-03-25","2025-03-26","2025-03-27","2025-03-28","2025-03-29","2025-03-30","2025-03-31"],"sites":[[[52.9,47.2,35.6,44.3,40.3,37.8,31,47.2],[3.7,0.9,0.8,0.6,4.7,13.6,14.7,4.8],[1.96,0.35,0.56,0.07,3.29,9.45,0.28,0],[6.2,3.4,2.2,7.3,2.8,-0.1,0.6,8.9],[-3.2,-0.3,-2.6,-6,-3.9,-3.8,-1.8,0]],[[59.8,48.2,46.8,44.6,45.7,46.1,58.3,56.2],[5.3,0.9,0.5,0.6,3.1,20.9,8,4.5],[1.96,0.42,0.28,0,0,0,0,0],[5.6,2.5,1.4,8.1,2.4,-1.3,7.2,9.8],[-2.6,-1.5,-4.3,-7.1,-2,-2.6,-1.6,-0.6]],[[50.8,44.3,46.4,50.4,42.8,50.4,40.3,55.8],[5.1,1.2,0.7,0.2,5.5,25.6,6.6,4.9],[2.94,0.77,0.49,0,0.21,0,0,0],[3.2,0.3,-0.6,10.3,1.3,-0.6,7.6,9.3],[-2.7,-2.2,-5,-6.4,-2.3,-2.1,-1.3,-1.7]],[[74.9,46.8,41.8,59.4,56.2,70.2,58,53.3],[9.2,2.8,1,0.2,6.9,23.9,6.7,1.4],[5.25,1.82,0.7,0,0.14,0,0,0.21],[2.5,0.9,-0.6,11,4.8,2.1,12.9,11.9],[-1,-2.3,-4.9,-6.2,-2.2,-0.6,0.6,-1.5]],[[64.4,44.6,49,45.7,38.9,57.2,49.3,51.8],[2.1,0.4,1.2,0,7.1,6.8,10.3,2.7],[0.42,0.07,0.84,0,0,0,0,0],[4.5,2.4,1.3,10.5,12.8,15.2,14.2,11.8],[0.2,-1.6,-3.8,-6.2,0,3.9,3.7,-0.6]],[[36,31.7,27.7,50.8,38.2,38.2,49.7,44.6],[9.7,1.3,0.2,1.3,10.2,2.3,17.8,3.3],[6.58,0.91,0.14,0,7.14,1.61,3.5,0.84],[1.2,-2.1,2,4.8,-4.4,1.1,-2.6,0.2],[-5.4,-6.5,-11.3,-9.7,-11.2,-7.7,-4,-8.5]]]},"2018-05-04":{"time":["2018-04-29","2018-04-30","2018-05-01","2018-05-02","2018-05-03","2018-05-04","2018-05-05","2018-05-06"],"sites":[[[49,42.8,32,48.2,32,82.4,58,36.7],[4,0.7,0.1,1.3,3.5,3.2,0,0],[0,0.07,0,0,0,0,0,0],[6.9,17.5,20.8,24.1,18.1,18.1,20.9,17.8],[2.7,3.1,1.8,12.2,10.1,7.2,6.1,8]],[[53.6,49.7,36.7,50.8,41.4,92.9,47.9,34.6],[1.2,0,0,0.4,5.2,2.8,0,1.3],[0.14,0,0,0,0,0,0,0],[11.5,18,22.7,23.9,18.4,20.9,22.7,20.6],[1.5,1.9,2.9,14.1,9.9,8,6.5,9.1]],[[52.2,40.7,31.3,58.3,33.1,89.3,36.7,27],[0,0,0,0.3,6.2,10.6,0,0.2],[0.14,0,0,0,0,0,0,0],[7.6,15.6,28.3,25.5,12.9,19.8,21.8,18.3],[0.3,0.5,4.3,12.4,6.9,6.1,7.2,5.8]],[[42.8,32.4,46.8,66.2,30.2,100.4,36.4,37.8],[0,0,0,1.9,11.3,10.3,0,0.6],[0,0,0,0,0,0,0,0],[6.9,17.4,27.7,24.5,15.5,22.8,20.7,14.9],[0.1,-1.2,9,15.5,7.2,5.7,7.7,6.6]],[[52.9,31.7,41,53.6,53.3,94,46.4,31],[0,0,0,0,13.9,7.5,0,6.3],[0,0,0,0,0,0,0,0],[7.8,18.7,25.5,26.8,20.1,23.3,23.9,20.9],[-0.6,-1.7,8.2,16,12.4,8.8,8.1,11.4]],[[34.2,34.2,64.8,30.6,26.6,51.5,43.6,37.8],[0,0,0,11.6,0,19.1,0,0],[0,0,0,0,0,0,0,0],[13.7,21,24.7,16.5,17.7,7.7,22.4,17.3],[-4.1,-1.5,4.5,10.1,4.8,3.9,3.4,3.3]]]},"2025-12-28":{"time":["2025-12-23","2025-12-24","2025-12-25","2025-12-26","2025-12-27","2025-12-28","2025-12-29","2025-12-30"],"sites":[[[27,53.3,54,34.2,28.8,32,61.9,52.9],[7,0.1,0.6,6.3,0.7,6.7,10,0.6],[4.9,0,0.42,4.41,0.49,0,0.14,0.42],[-0.1,0.1,-3.2,-14.2,-8.8,-3.8,3.5,-10],[-2.7,-7.3,-15.3,-19.1,-17.3,-17.5,-10,-14]],[[47.9,57.6,46.1,45.4,34.2,62.3,71.3,66.6],[5.6,0,0,18.2,0,24.8,6.9,0],[3.57,0,0,12.74,0,0,0.98,0],[2.5,2.3,-0.3,-10.6,-7.9,-0.1,6.3,-8.5],[-0.2,-4,-12.5,-13.8,-14.1,-9.5,-11.2,-13.4]],[[54,58.3,42.8,43.6,21.2,34.6,64.4,60.5],[4.5,0.2,0,12.7,0,21.2,5.3,2.1],[2.87,0.14,0,8.89,0,0,3.01,1.47],[2.5,1.7,-0.3,-9.9,-7.7,-0.6,5.7,-7.6],[-0.5,-6.7,-13.8,-14.8,-14.1,-7.7,-10.4,-11.8]],[[50.4,51.5,48.2,47.9,21.6,33.1,76.3,70.6],[2.2,0.2,0,6.7,0,15.9,8.4,2.4],[1.4,0.14,0,4.06,0,0,4.97,1.68],[3,1.8,1.1,-4.8,-1.6,1.5,8.7,-4.7],[1.4,-2.7,-6.2,-6.3,-5.7,-5.5,-9.1,-9.1]],[[39.2,43.9,34.9,52.9,27,66.6,81.4,63.7],[3.3,0,0,7.7,0,29.7,6.9,1.6],[1.75,0,0,0.07,0,0,3.15,1.12],[5.3,2.8,2.3,-1.6,-1.8,12.1,12.3,-5.5],[0.6,-0.2,-4.2,-4.2,-4,-1.8,-6.2,-7.7]],[[56.9,55.1,47.5,33.1,17.3,39.2,70.9,53.3],[5.3,0.7,0.2,11.3,0,9.6,17.9,0],[3.64,0.49,0.14,7.91,0,0.91,7,0],[1.3,-4,-4.1,-13,-9.5,-4.8,-5,-15.7],[-8.3,-16.3,-16.4,-16.6,-17.9,-9.5,-15.7,-19]]]},"2022-05-21":{"time":["2022-05-16","2022-05-17","2022-05-18","2022-05-19","2022-05-20","2022-05-21","2022-05-22","2022-05-23"],"sites":[[[48.2,50,31,25.2,50,50.8,33.1,16.9],[12.3,2.6,0,4.3,0,4.4,1.3,0],[0,0,0,0,0,0,0,0],[20.7,15.3,17.3,12.2,25.5,28.1,17.2,14],[10.6,7.5,4.5,5.4,8,14.9,8.3,5.7]],[[35.6,57.6,31,29.5,48.2,49.3,45.7,26.3],[7.9,1.6,0,5.2,0.8,1.1,2.2,0],[0,0,0,0,0,0,0,0],[18.4,13.8,14,16,25.1,27.3,15.4,16.5],[11.2,7.1,4.3,7.4,10.5,15.4,7.4,5.4]],[[43.2,55.4,32,28.4,54,31.7,48.6,27],[16.2,0.3,0,5.1,1.3,2.7,1.1,0],[0,0,0,0,0,0,0,0],[15,12.6,15.5,17,25.6,20.2,12.6,14.2],[8.7,6.1,4.7,8.5,12.5,12.3,6.3,5.5]],[[43.9,48.2,34.6,39.6,64.4,47.2,46.8,27.7],[13.7,0,0,1.9,34.7,28.2,1.3,0],[0,0,0,0,0,0,0,0],[16.8,12.2,15.7,19.7,27.8,18.6,11.4,13.4],[7,3.9,2.3,9.6,15.3,11.4,5.2,3.3]],[[45,51.5,26.3,40,53.6,44.3,40.3,26.3],[17,0,4.9,1.4,2.2,0.5,0.1,0],[0,0,0,0,0,0,0,0],[19.5,14.9,12.6,21.1,24.8,24.2,17.3,15.8],[11.2,5.4,4,10.1,15.2,16.9,7.6,6.1]],[[47.5,50,47.2,37.8,58.7,42.8,31,19.8],[0.2,2.1,0,4.4,8.7,0.1,6.9,0],[0,0,0,0,0,0,0,0],[17.9,14,17.5,14.6,20.4,19.5,13.5,14.6],[9.6,4.6,1.3,6.7,9.5,9.3,5.6,2.7]]]}};
+/* modes */
+const MODES=[{id:'live',n:'This week (live)'},
+{id:'2025-03-29',n:'Replay: 2025 ice storm'},{id:'2018-05-04',n:'Replay: May 2018 windstorm'},{id:'2025-12-28',n:'Replay: Dec 2025 ice storm'},{id:'2022-05-21',n:'Replay: 2022 derecho'}];
+const EVD=new Set(["2017-01-10","2017-03-08","2017-04-07","2017-04-27","2017-05-18","2017-10-15","2018-04-04","2018-04-14","2018-05-04","2018-06-30","2018-09-21","2019-02-24","2019-11-01","2020-06-10","2020-11-15","2021-09-12","2021-12-11","2022-04-15","2022-05-21","2022-06-17","2022-12-15","2022-12-23","2023-02-22","2023-04-05","2024-04-02","2024-04-12","2024-06-13","2024-11-29","2025-03-29","2025-04-29","2025-06-21","2025-07-24","2025-12-28","2026-05-23","2026-05-29","2026-06-13","2026-06-30"]);
+let mode='live',days=[],sel=0,busy=false;
+const KEY='stormcrew-last-live';
+const readCache=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
+const writeCache=v=>{try{localStorage.setItem(KEY,JSON.stringify(v))}catch(e){}};
+$('modes').innerHTML=MODES.map(m=>`<button type="button" data-m="${m.id}" aria-pressed="${m.id=='live'}">${esc(m.n)}</button>`).join('')+`<button type="button" id="refresh">Refresh</button>`;
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;if(b.id=='refresh'){load();return}mode=b.dataset.m;document.querySelectorAll('#modes button[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
+
+const TC={'Normal':['#3fae6a','#04220f'],'Storm day':['#f2b000','#2a1d00'],'Major-event watch':['#e0482f','#fff']};
+const pct=p=>{const v=p*100;return v<10?v.toFixed(1)+'%':Math.round(v)+'%'};
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const lab=s=>{const d=dt(s);return [WD[d.getDay()],`${MN[d.getMonth()]} ${d.getDate()}`]};
+const f0=v=>v==null?'–':Math.round(v);
+const BASE=37/3468;
+const times=p=>{const m=p/BASE;return m<0.5?'Below the daily average':p<0.0125?'About the daily average':(m<10?m.toFixed(1):Math.round(m))+'× the daily average'};
+
+function render(note){
+$('days').innerHTML=days.map((d,i)=>{const [a,b]=lab(d.date);const [bg,fg]=TC[d.tier];const top=d.reg.reduce((m,r)=>r.g>m.g?r:m,d.reg[0]);
+const frz=Math.max(...d.reg.map(r=>r.fr)),rn=Math.max(...d.reg.map(r=>r.p??0)),sn=Math.max(...d.reg.map(r=>r.sn??0)),hi=d.reg.reduce((s,r)=>s+(r.tmx??0),0)/d.reg.length;
+return `<button type="button" class="day" data-i="${i}" aria-pressed="${i==sel}"><span><span class="dn">${a}</span> <span class="dd">${b}</span></span><span class="pill" style="background:${bg};color:${fg}">${d.tier}</span><div class="pp">${pct(d.p)}</div><div class="x">${times(d.p)}</div><ul><li>Gust ${f0(top.g)} km/h, ${esc(top.name)}</li>${frz>=1?`<li>Freezing rain ${f0(frz)} mm</li>`:''}<li>Rain ${f0(rn)} mm${sn>=1?`, snow ${f0(sn)} cm`:''}</li><li>High ${f0(hi)}°C</li></ul>${EVD.has(d.date)?'<span class="ev">Major event declared</span>':''}</button>`}).join('');
+const worst=days.reduce((m,d)=>d.p>m.p?d:m,days[0]);const [wa,wb]=lab(worst.date);
+const storm=days.filter(d=>d.tier!='Normal').length;const exp=days.reduce((s,d)=>s+d.p,0);
+$('lsum').innerHTML=`<div><b>${wa} ${wb}</b><span>riskiest day: ${pct(worst.p)}, ${worst.tier.toLowerCase()}</span></div>
+<div><b>${storm} of ${days.length}</b><span>days at storm level or above</span></div>
+<div><b>${Math.round(exp*TYP.ph).toLocaleString()}</b><span>expected restoration person-hours from major events this ${mode=='live'?'week':'window'}</span></div>
+<div><b>${(Math.round(TYP.peak/10)*10).toLocaleString()} to ${(Math.round(SEV.peak/10)*10).toLocaleString()}</b><span>crew needed if a major event hits (typical to severe)</span></div>`;
+renderRegions();$('lstatus').innerHTML=note}
+function renderRegions(){const d=days[sel];if(!d)return;const [a,b]=lab(d.date);const live=mode=='live';
+$('regions').innerHTML=`<h3>${a} ${b} by region</h3><div class="scroll"><table><thead><tr><th>Region</th><th>Peak gust, km/h${live?' (corrected)':''}</th>${live?'<th>Raw forecast gust</th>':''}<th>Rain, mm</th><th>Freezing rain, mm</th><th>Snow, cm</th><th>High, °C</th></tr></thead><tbody>${d.reg.map(r=>`<tr><td>${esc(r.name)}${r.extreme?' <b style="color:var(--accInk)">extreme wind</b>':''}</td><td>${f0(r.g)}</td>${live?`<td>${f0(r.graw)}</td>`:''}<td>${f0(r.p)}</td><td>${f0(r.fr)}</td><td>${f0(r.sn)}</td><td>${f0(r.tmx)}</td></tr>`).join('')}</tbody></table></div>`}
+$('days').addEventListener('click',e=>{const b=e.target.closest('.day');if(!b)return;sel=+b.dataset.i;document.querySelectorAll('.day').forEach(x=>x.setAttribute('aria-pressed',x===b));renderRegions()});
+
+async function load(){busy=true;$('lerr').innerHTML='';$('lstatus').textContent=mode=='live'?'Pulling the latest forecast for six regions…':'Loading the storm from the weather record…';
+try{
+if(mode=='live'){const today=ymd(new Date());
+const fcP=get(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&daily=${VARS}&timezone=${TZ}&past_days=92&forecast_days=7`);
+const erP=get(`https://archive-api.open-meteo.com/v1/archive?latitude=${LAT}&longitude=${LON}&daily=wind_gusts_10m_max&timezone=${TZ}&models=era5&start_date=${add(today,-95)}&end_date=${add(today,-6)}`).catch(()=>null);
+let fc;try{fc=await fcP}catch(e){const c=readCache();if(c){days=c.days;sel=c.sel;render(`The forecast service couldn't be reached, so this is the last live pull, from <b>${esc(c.when)}</b>.`);busy=false;return}throw e}
+const er=await erP;let fresh=0;
+const sites=fc.map((o,k)=>{let m=null;if(er){const em=new Map(er[k].daily.time.map((t,i)=>[t,er[k].daily.wind_gusts_10m_max[i]]));const pairs=[];
+o.daily.time.forEach((t,i)=>{const e=em.get(t),g=o.daily.wind_gusts_10m_max[i];if(e!=null&&g!=null&&t<today)pairs.push([g,e])});m=mapper(pairs)}
+if(m)fresh++;else m=qmap(FALLBACK[k][0],FALLBACK[k][1]);
+const raw=o.daily.wind_gusts_10m_max.slice();const st=site(o,raw);st.g=raw.map(m);return st});
+const all=scoreSeries(sites);days=all.filter(d=>d.date>=today).slice(0,7);
+const sorted=days.slice().sort((a,b)=>b.p-a.p);sel=days.indexOf(sorted[0]);
+const now=new Date();const when=`${now.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} on ${WD[now.getDay()]} ${MN[now.getMonth()]} ${now.getDate()}`;
+writeCache({days,sel,when});
+render(`Live forecast pulled <b>${when}</b>. ${fresh==6?'Gust correction refitted just now for all six regions.':fresh?`Gust correction refitted for ${fresh} regions; built-in correction for the rest.`:'Using the built-in gust correction (the weather archive is busy).'}`)}
+else{const ev=mode,R=REPLAY[ev];const sites=R.sites.map(a=>({time:R.time,g:a[0],p:a[1],s:a[2],tx:a[3],tn:a[4],graw:null}));
+const all=scoreSeries(sites);days=all.slice(1);sel=days.findIndex(d=>d.date==ev);
+const n=MODES.find(m=>m.id==ev).n.replace('Replay: ','');render(`Replaying the <b>${esc(n)}</b> from the ERA5 weather record. The day Hydro One declared the major event is marked.`)}
+}catch(e){if(mode=='live'){mode='2025-03-29';document.querySelectorAll('#modes button[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m==mode));busy=false;await load();
+$('lerr').innerHTML=`<div class="err">The live forecast couldn't be loaded here (${esc(e.message)}), so this is a replay of the 2025 ice storm. Open the stormcrew-live.html file in Chrome or Edge with an internet connection for this week's forecast.</div>`;return}
+$('lerr').innerHTML=`<div class="err">Something went wrong (${esc(e.message)}). Press Refresh to try again.</div>`;$('lstatus').textContent=''}
+busy=false}
+load();
+}
+</script>
+
+</body>
+</html>
